@@ -1,0 +1,171 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8">
+<title>Muse 管理台</title>
+<style>
+  *{box-sizing:border-box;font-family:"Microsoft YaHei",system-ui,sans-serif}
+  body{margin:0;display:flex;height:100vh;background:#17181c;color:#eee}
+  #side{width:260px;flex:0 0 260px;padding:16px 12px;display:flex;flex-direction:column;gap:10px;border-right:1px solid #2c2e35}
+  h1{font-size:17px;margin:2px 4px 6px;flex:0 0 auto}
+  /* 账号列表：纵向排列，账号多时内部滚动，不挤压下面的按钮 */
+  #list{display:flex;flex-direction:column;gap:8px;overflow-y:auto;flex:0 1 auto;min-height:0}
+  .acct{flex:0 0 auto;padding:10px 12px;border-radius:12px;background:#22242b;cursor:pointer;border:1px solid transparent;border-left:4px solid #555}
+  .acct.active{background:#26243a}
+  .acct .name{font-weight:600;font-size:14px;display:flex;align-items:center;gap:8px}
+  .dot{width:10px;height:10px;border-radius:50%;flex:0 0 10px}
+  .acct .note{font-size:12px;color:#9aa0ae;margin-top:3px;white-space:pre-wrap;word-break:break-all}
+  .row{display:flex;gap:6px;flex:0 0 auto}
+  /* 关键修复：按钮不再 flex:1，避免在纵向侧栏里被拉成大块；
+     只有横排 .row 里的按钮才横向均分宽度 */
+  button{flex:0 0 auto;padding:8px;border:0;border-radius:10px;background:#2e3038;color:#eee;cursor:pointer;font-size:13px}
+  .row button{flex:1 1 0}
+  button:hover{background:#3a3d47}
+  #add{height:40px;background:#7c6cff;font-size:14px}
+  #add:hover{background:#8d7fff}
+  #del.armed{background:#b03a3a}
+  /* 内嵌编辑面板（替代 Electron 不支持的 prompt 弹窗） */
+  #panel{display:none;flex:0 0 auto;background:#1e2026;border:1px solid #34363f;border-radius:12px;padding:10px}
+  #panel.open{display:block}
+  #panel .ptitle{font-size:13px;font-weight:600;margin-bottom:8px}
+  #pname{width:100%;padding:8px;border-radius:8px;border:1px solid #34363f;background:#17181c;color:#eee;font-size:14px;outline:none}
+  #pname:focus{border-color:#7c6cff}
+  #swatches{display:flex;gap:8px;margin:10px 0;flex-wrap:wrap}
+  .sw{width:22px;height:22px;border-radius:50%;cursor:pointer;border:2px solid transparent;padding:0}
+  .sw.sel{border-color:#fff}
+  textarea{width:100%;height:74px;flex:0 0 auto;resize:none;border-radius:10px;border:1px solid #34363f;background:#1e2026;color:#eee;padding:8px;font-size:13px}
+  .hint{font-size:11px;color:#7d828f;line-height:1.6;flex:0 0 auto}
+  .credit{font-size:11px;color:#5c6069;text-align:center;flex:0 0 auto;padding-top:2px}</style></head><body>
+<div id="side">
+  <h1>🐱 Muse 管理台</h1>
+  <div id="list"></div>
+  <button id="add">＋ 添加账号</button>
+  <div id="panel">
+    <div class="ptitle" id="ptitle">添加账号</div>
+    <input id="pname" type="text" maxlength="30" placeholder="账号名字，如：四号">
+    <div id="swatches"></div>
+    <div class="row">
+      <button id="psave">保存</button>
+      <button id="pcancel">取消</button>
+    </div>
+  </div>
+  <div class="row">
+    <button id="rename">改名/颜色</button>
+    <button id="reload">刷新当前</button>
+    <button id="del">删除</button>
+  </div>
+  <textarea id="note" placeholder="这个账号的备注：正在做什么、欠什么任务…（只存在本机）"></textarea>
+  <div class="hint">每个账号是独立登录空间，第一次分别登录一次，之后同时保持登录、点名字一键切换。名字、颜色、备注只存在你电脑上。</div>
+  <div class="credit">秦始皇制作</div>
+</div>
+<script>
+const COLORS = ['#7c6cff','#ff8a5c','#4cc38a','#4ca8ff','#ff5c8a','#ffc24c','#4cd6d6','#b8b8c8'];
+let accounts = JSON.parse(localStorage.getItem('accounts') || 'null')
+  || [{id:'a1',name:'主号',note:'',color:COLORS[0]},
+      {id:'a2',name:'二号',note:'',color:COLORS[1]},
+      {id:'a3',name:'三号',note:'',color:COLORS[2]}];
+// 旧版本数据没有 color 字段，补上
+accounts.forEach((a,i) => { if (!a.color) a.color = COLORS[i % COLORS.length]; if (a.note == null) a.note = ''; });
+let active = localStorage.getItem('active') || accounts[0].id;
+if (!accounts.find(a => a.id === active)) active = accounts[0].id;
+const $ = id => document.getElementById(id);
+function save(){ localStorage.setItem('accounts', JSON.stringify(accounts)); localStorage.setItem('active', active); }
+function cur(){ return accounts.find(a => a.id === active); }
+
+function render(){
+  $('list').innerHTML = '';
+  for (const a of accounts){
+    const d = document.createElement('div');
+    d.className = 'acct' + (a.id === active ? ' active' : '');
+    d.style.borderLeftColor = a.color;
+    if (a.id === active) d.style.borderColor = a.color;
+    d.innerHTML = '<div class="name"><span class="dot"></span><span class="nm"></span></div>'
+      + (a.note ? '<div class="note"></div>' : '');
+    d.querySelector('.dot').style.background = a.color;
+    d.querySelector('.nm').textContent = a.name;
+    if (a.note) d.querySelector('.note').textContent = a.note;
+    d.onclick = () => { active = a.id; save(); render(); window.mgr.switchTo(a.id); };
+    $('list').appendChild(d);
+  }
+  const c = cur();
+  $('note').value = c ? c.note : '';
+}
+$('note').oninput = e => { const c = cur(); if (c){ c.note = e.target.value; save(); } };
+$('note').onblur = () => render();
+
+/* ---- 内嵌编辑面板：添加 / 改名+颜色 ---- */
+let panelMode = null;      // 'add' | 'edit'
+let panelColor = COLORS[0];
+function renderSwatches(){
+  $('swatches').innerHTML = '';
+  for (const col of COLORS){
+    const b = document.createElement('button');
+    b.className = 'sw' + (col === panelColor ? ' sel' : '');
+    b.style.background = col;
+    b.title = col;
+    b.onclick = () => { panelColor = col; renderSwatches(); };
+    $('swatches').appendChild(b);
+  }
+}
+function openPanel(mode){
+  panelMode = mode;
+  if (mode === 'add'){
+    $('ptitle').textContent = '添加账号';
+    $('pname').value = '账号' + (accounts.length + 1);
+    panelColor = COLORS[accounts.length % COLORS.length];
+  } else {
+    const c = cur(); if (!c) return;
+    $('ptitle').textContent = '改名 / 颜色';
+    $('pname').value = c.name;
+    panelColor = c.color;
+  }
+  renderSwatches();
+  $('panel').classList.add('open');
+  $('pname').focus(); $('pname').select();
+}
+function closePanel(){ panelMode = null; $('panel').classList.remove('open'); }
+$('add').onclick = () => openPanel('add');
+$('rename').onclick = () => openPanel('edit');
+$('pcancel').onclick = closePanel;
+$('psave').onclick = () => {
+  const name = $('pname').value.trim();
+  if (!name){ $('pname').focus(); return; }
+  if (panelMode === 'add'){
+    const a = { id: 'a' + Date.now(), name, note: '', color: panelColor };
+    accounts.push(a); active = a.id; save(); render(); window.mgr.switchTo(a.id);
+  } else if (panelMode === 'edit'){
+    const c = cur(); if (c){ c.name = name; c.color = panelColor; }
+    save(); render();
+  }
+  closePanel();
+};
+$('pname').onkeydown = e => {
+  if (e.key === 'Enter') $('psave').click();
+  if (e.key === 'Escape') closePanel();
+};
+
+/* ---- 删除：两段确认（不用 confirm 弹窗） ---- */
+let delArmed = false, delTimer = null;
+$('del').onclick = () => {
+  const c = cur(); if (!c) return;
+  if (!delArmed){
+    delArmed = true;
+    $('del').textContent = '确认删除？';
+    $('del').classList.add('armed');
+    delTimer = setTimeout(disarmDel, 3000);
+    return;
+  }
+  disarmDel();
+  window.mgr.removeView(c.id);
+  accounts = accounts.filter(a => a.id !== c.id);
+  if (!accounts.length) accounts = [{id:'a'+Date.now(),name:'主号',note:'',color:COLORS[0]}];
+  active = accounts[0].id; save(); render(); window.mgr.switchTo(active);
+};
+function disarmDel(){
+  delArmed = false;
+  clearTimeout(delTimer);
+  $('del').textContent = '删除';
+  $('del').classList.remove('armed');
+}
+
+$('reload').onclick = () => window.mgr.reload();
+save(); render(); window.mgr.switchTo(active);
+</script></body></html>

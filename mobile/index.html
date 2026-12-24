@@ -1,0 +1,397 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<link rel="icon" href="data:,">
+<title>Muse 管理台</title>
+<style>
+  :root{
+    --bg:#f4f4f2; --card:#ffffff; --ink:#1c1c1e; --muted:#6b6b70;
+    --line:#e3e3df; --accent:#c0392b; --accent-ink:#ffffff;
+    --soft:#f0efec; --danger:#b3261e;
+    --shadow:0 1px 3px rgba(0,0,0,.07),0 6px 20px rgba(0,0,0,.05);
+  }
+  @media (prefers-color-scheme: dark){
+    :root{
+      --bg:#141414; --card:#1f1f21; --ink:#f2f2f0; --muted:#a3a3a8;
+      --line:#333336; --accent:#d84a38; --soft:#29292c; --danger:#ff8a80;
+      --shadow:0 1px 3px rgba(0,0,0,.4),0 6px 20px rgba(0,0,0,.3);
+    }
+  }
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  body{
+    margin:0;background:var(--bg);color:var(--ink);
+    font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei","Noto Sans SC",sans-serif;
+    padding-bottom:max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px));
+  }
+  .wrap{max-width:560px;margin:0 auto;padding:20px 16px 32px}
+
+  h1{font-size:26px;margin:4px 0 4px;letter-spacing:.02em}
+  .sub{color:var(--muted);font-size:14px;line-height:1.6;margin:0 0 16px}
+
+  .howto{background:var(--card);border:1px solid var(--line);border-radius:16px;
+    padding:16px 18px;box-shadow:var(--shadow);margin-bottom:14px}
+  .howto h2{font-size:16px;margin:0 0 10px}
+  .howto ol{margin:0;padding-left:22px;line-height:1.9;font-size:15px}
+  .howto .privacy{margin:12px 0 0;padding-top:12px;border-top:1px dashed var(--line);
+    font-size:14px;line-height:1.7;color:var(--muted)}
+  .howto .privacy b{color:var(--ink)}
+
+  .warn{display:flex;gap:10px;align-items:flex-start;background:var(--soft);
+    border:1px solid var(--line);border-radius:14px;padding:13px 15px;
+    font-size:14px;line-height:1.65;margin-bottom:20px}
+  .warn .ic{flex:none;width:22px;height:22px;border-radius:50%;background:var(--accent);
+    color:#fff;font-size:14px;font-weight:700;display:flex;align-items:center;justify-content:center;margin-top:1px}
+
+  .list-head{display:flex;align-items:baseline;justify-content:space-between;margin:0 2px 10px}
+  .list-head h2{font-size:18px;margin:0}
+  .list-head span{color:var(--muted);font-size:13px}
+
+  .card{background:var(--card);border:1px solid var(--line);border-radius:18px;
+    box-shadow:var(--shadow);padding:16px;margin-bottom:14px}
+  .card-top{display:flex;align-items:center;gap:13px}
+  .avatar{flex:none;width:52px;height:52px;border-radius:15px;color:#fff;
+    font-size:22px;font-weight:700;display:flex;align-items:center;justify-content:center}
+  .card-main{flex:1;min-width:0}
+  .name{font-size:19px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .note{color:var(--muted);font-size:14px;line-height:1.5;margin-top:2px;word-break:break-word}
+  .note.empty{opacity:.75}
+  .last{color:var(--muted);font-size:12.5px;margin-top:4px}
+  .card-actions{display:flex;gap:10px;margin-top:14px}
+  .open-btn{flex:1;min-height:54px;border:none;border-radius:14px;background:var(--ink);
+    color:var(--bg);font-size:17px;font-weight:700;text-decoration:none;
+    display:flex;align-items:center;justify-content:center;gap:8px;cursor:pointer}
+  .open-btn:active{opacity:.82}
+  .edit-btn{flex:none;min-width:86px;min-height:54px;border:1.5px solid var(--line);
+    border-radius:14px;background:transparent;color:var(--ink);font-size:16px;cursor:pointer}
+  .edit-btn:active{background:var(--soft)}
+
+  .add-btn{width:100%;min-height:58px;border:2px dashed var(--line);border-radius:16px;
+    background:transparent;color:var(--ink);font-size:17px;font-weight:600;cursor:pointer;margin-top:2px}
+  .add-btn:active{background:var(--soft)}
+  .empty-state{text-align:center;color:var(--muted);padding:34px 16px;font-size:15px;line-height:1.8}
+
+  footer{margin-top:34px;text-align:center}
+  .seal{display:inline-flex;flex-direction:column;align-items:center;justify-content:center;
+    width:76px;height:76px;background:var(--accent);color:#fff;border-radius:10px;
+    font-family:"Songti SC","STSong","SimSun",serif;font-weight:700;line-height:1.25;
+    transform:rotate(-3deg);box-shadow:0 3px 10px rgba(192,57,43,.35)}
+  .seal .l1{font-size:19px;letter-spacing:.14em}
+  .seal .l2{font-size:19px;letter-spacing:.14em}
+  footer p{color:var(--muted);font-size:13px;margin:12px 0 0;line-height:1.7}
+
+  /* 编辑面板 */
+  .overlay{position:fixed;inset:0;background:rgba(0,0,0,.45);display:none;
+    align-items:flex-end;justify-content:center;z-index:50}
+  .overlay.show{display:flex}
+  .sheet{background:var(--card);width:100%;max-width:560px;border-radius:22px 22px 0 0;
+    padding:22px 20px calc(20px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)));
+    max-height:92vh;overflow-y:auto}
+  @media (min-width:640px){.overlay{align-items:center}.sheet{border-radius:22px}}
+  .sheet h2{margin:0 0 18px;font-size:20px}
+  .field{margin-bottom:18px}
+  .field label{display:block;font-size:14px;font-weight:600;margin-bottom:8px}
+  .field input[type="text"],.field textarea{
+    width:100%;border:1.5px solid var(--line);border-radius:13px;background:var(--bg);
+    color:var(--ink);font-size:17px;padding:14px;font-family:inherit;outline:none}
+  .field textarea{min-height:84px;resize:vertical;line-height:1.55}
+  .field input:focus,.field textarea:focus{border-color:var(--accent)}
+  .hint{font-size:13px;color:var(--muted);margin-top:7px;line-height:1.6}
+  .swatches{display:flex;flex-wrap:wrap;gap:11px}
+  .swatch{width:46px;height:46px;border-radius:50%;border:3px solid transparent;cursor:pointer;padding:0}
+  .swatch.sel{border-color:var(--card);box-shadow:0 0 0 2.5px var(--ink)}
+  .sheet-actions{display:flex;gap:10px;margin-top:6px}
+  .save-btn{flex:1;min-height:56px;border:none;border-radius:14px;background:var(--accent);
+    color:#fff;font-size:17px;font-weight:700;cursor:pointer}
+  .save-btn:active{opacity:.85}
+  .cancel-btn{flex:none;min-width:92px;min-height:56px;border:1.5px solid var(--line);
+    border-radius:14px;background:transparent;color:var(--ink);font-size:16px;cursor:pointer}
+  .delete-btn{width:100%;min-height:52px;margin-top:12px;border:none;border-radius:14px;
+    background:transparent;color:var(--danger);font-size:16px;font-weight:600;cursor:pointer}
+  .delete-btn.confirm{background:var(--danger);color:#fff}
+  .toast{position:fixed;left:50%;bottom:calc(26px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)));
+    transform:translateX(-50%) translateY(16px);background:var(--ink);color:var(--bg);
+    padding:12px 20px;border-radius:999px;font-size:15px;opacity:0;pointer-events:none;
+    transition:opacity .25s,transform .25s;z-index:60;white-space:nowrap}
+  .toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Muse 管理台</h1>
+  <p class="sub">多个 Muse 账号放一处，点一下就打开查看。</p>
+
+  <section class="howto">
+    <h2>怎么用</h2>
+    <ol>
+      <li>把本文件保存到手机上</li>
+      <li>用手机浏览器打开它</li>
+      <li>点浏览器菜单里的「添加到主屏幕」，以后点图标直接进</li>
+    </ol>
+    <p class="privacy"><b>你的账号只存在你自己的手机浏览器里</b>，不上传、不联网同步。把这个文件发给别人，对方打开也是空白的，看不到你的任何信息。</p>
+  </section>
+
+  <div class="warn">
+    <div class="ic">!</div>
+    <div>手机浏览器里几个账号共用一个登录环境，切换账号时可能需要重新登录，这是正常的。登录时在 muse.ai 页面输入密码，<b>不要把密码写进备注里</b>。</div>
+  </div>
+
+  <div class="list-head">
+    <h2>我的账号</h2>
+    <span id="count"></span>
+  </div>
+  <div id="list"></div>
+  <button class="add-btn" id="addBtn" type="button">＋ 添加账号</button>
+
+  <footer>
+    <div class="seal" aria-label="秦始皇制作"><span class="l1">秦始皇</span><span class="l2">制作</span></div>
+    <p>秦始皇制作 · 数据只存本机浏览器</p>
+  </footer>
+</div>
+
+<div class="overlay" id="overlay" role="dialog" aria-modal="true" aria-labelledby="sheetTitle">
+  <div class="sheet">
+    <h2 id="sheetTitle">编辑账号</h2>
+    <div class="field">
+      <label for="fName">账号名字</label>
+      <input type="text" id="fName" maxlength="30" placeholder="比如：主号、工作号">
+    </div>
+    <div class="field">
+      <label>颜色</label>
+      <div class="swatches" id="swatches"></div>
+    </div>
+    <div class="field">
+      <label for="fNote">备注</label>
+      <textarea id="fNote" maxlength="200" placeholder="记这个号在干什么活，比如：写小说、做图、查资料"></textarea>
+      <div class="hint">可以写登录邮箱方便切号时对照，但不要写密码。</div>
+    </div>
+    <div class="sheet-actions">
+      <button class="cancel-btn" id="cancelBtn" type="button">取消</button>
+      <button class="save-btn" id="saveBtn" type="button">保存</button>
+    </div>
+    <button class="delete-btn" id="deleteBtn" type="button">删除这个账号</button>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+(function(){
+  "use strict";
+  var KEY = "muse-manager-accounts";
+  var COLORS = ["#c0392b","#e67e22","#d4a017","#27ae60","#148f77","#2471a3","#6c3483","#5d6d7e"];
+  var PRESET = [
+    {name:"账号一", color:COLORS[0], note:"", lastOpened:null},
+    {name:"账号二", color:COLORS[5], note:"", lastOpened:null},
+    {name:"账号三", color:COLORS[3], note:"", lastOpened:null}
+  ];
+
+  function load(){
+    try{
+      var raw = localStorage.getItem(KEY);
+      if(raw === null) return PRESET.map(clone);
+      var data = JSON.parse(raw);
+      if(!Array.isArray(data)) return PRESET.map(clone);
+      return data.filter(function(a){ return a && typeof a.name === "string"; })
+        .map(function(a){
+          return {
+            name: a.name,
+            color: COLORS.indexOf(a.color) >= 0 ? a.color : COLORS[0],
+            note: typeof a.note === "string" ? a.note : "",
+            lastOpened: typeof a.lastOpened === "number" ? a.lastOpened : null
+          };
+        });
+    }catch(e){ return PRESET.map(clone); }
+  }
+  function clone(a){ return {name:a.name,color:a.color,note:a.note,lastOpened:a.lastOpened}; }
+  function save(){
+    try{ localStorage.setItem(KEY, JSON.stringify(accounts)); }catch(e){}
+  }
+
+  var accounts = load();
+  save();
+
+  var listEl = document.getElementById("list");
+  var countEl = document.getElementById("count");
+  var overlay = document.getElementById("overlay");
+  var sheetTitle = document.getElementById("sheetTitle");
+  var fName = document.getElementById("fName");
+  var fNote = document.getElementById("fNote");
+  var swatchesEl = document.getElementById("swatches");
+  var deleteBtn = document.getElementById("deleteBtn");
+  var toastEl = document.getElementById("toast");
+  var toastTimer = null;
+
+  var editingIndex = -1;   // -1 = 新增
+  var editingColor = COLORS[0];
+  var deleteArmed = false;
+
+  function toast(msg){
+    toastEl.textContent = msg;
+    toastEl.classList.add("show");
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(function(){ toastEl.classList.remove("show"); }, 2200);
+  }
+
+  function fmtTime(ts){
+    if(!ts) return "还没打开过";
+    var d = new Date(ts), now = new Date();
+    var hh = ("0"+d.getHours()).slice(-2), mm = ("0"+d.getMinutes()).slice(-2);
+    var sameDay = d.toDateString() === now.toDateString();
+    var yest = new Date(now); yest.setDate(now.getDate()-1);
+    if(sameDay) return "上次打开：今天 " + hh + ":" + mm;
+    if(d.toDateString() === yest.toDateString()) return "上次打开：昨天 " + hh + ":" + mm;
+    return "上次打开：" + (d.getMonth()+1) + "月" + d.getDate() + "日 " + hh + ":" + mm;
+  }
+
+  function render(){
+    countEl.textContent = accounts.length ? "共 " + accounts.length + " 个" : "";
+    listEl.innerHTML = "";
+    if(!accounts.length){
+      var empty = document.createElement("div");
+      empty.className = "empty-state";
+      empty.textContent = "还没有账号，点下面「添加账号」加一个。";
+      listEl.appendChild(empty);
+      return;
+    }
+    accounts.forEach(function(a, i){
+      var card = document.createElement("div");
+      card.className = "card";
+
+      var top = document.createElement("div");
+      top.className = "card-top";
+
+      var avatar = document.createElement("div");
+      avatar.className = "avatar";
+      avatar.style.background = a.color;
+      avatar.textContent = (a.name.trim().charAt(0) || "M");
+      top.appendChild(avatar);
+
+      var main = document.createElement("div");
+      main.className = "card-main";
+      var name = document.createElement("div");
+      name.className = "name";
+      name.textContent = a.name;
+      main.appendChild(name);
+      var note = document.createElement("div");
+      note.className = "note" + (a.note ? "" : " empty");
+      note.textContent = a.note || "未填写备注";
+      main.appendChild(note);
+      var last = document.createElement("div");
+      last.className = "last";
+      last.textContent = fmtTime(a.lastOpened);
+      main.appendChild(last);
+      top.appendChild(main);
+      card.appendChild(top);
+
+      var actions = document.createElement("div");
+      actions.className = "card-actions";
+
+      var open = document.createElement("a");
+      open.className = "open-btn";
+      open.href = "https://muse.ai";
+      open.target = "_blank";
+      open.rel = "noopener";
+      open.textContent = "打开 Muse ↗";
+      open.addEventListener("click", function(){
+        accounts[i].lastOpened = Date.now();
+        save();
+        setTimeout(render, 300);
+      });
+      actions.appendChild(open);
+
+      var edit = document.createElement("button");
+      edit.type = "button";
+      edit.className = "edit-btn";
+      edit.textContent = "编辑";
+      edit.addEventListener("click", function(){ openSheet(i); });
+      actions.appendChild(edit);
+
+      card.appendChild(actions);
+      listEl.appendChild(card);
+    });
+  }
+
+  function renderSwatches(){
+    swatchesEl.innerHTML = "";
+    COLORS.forEach(function(c){
+      var b = document.createElement("button");
+      b.type = "button";
+      b.className = "swatch" + (c === editingColor ? " sel" : "");
+      b.style.background = c;
+      b.setAttribute("aria-label", "选择颜色 " + c);
+      b.addEventListener("click", function(){
+        editingColor = c;
+        renderSwatches();
+      });
+      swatchesEl.appendChild(b);
+    });
+  }
+
+  function openSheet(index){
+    editingIndex = index;
+    deleteArmed = false;
+    deleteBtn.textContent = "删除这个账号";
+    deleteBtn.classList.remove("confirm");
+    if(index >= 0){
+      sheetTitle.textContent = "编辑账号";
+      fName.value = accounts[index].name;
+      fNote.value = accounts[index].note;
+      editingColor = accounts[index].color;
+      deleteBtn.style.display = "";
+    }else{
+      sheetTitle.textContent = "添加账号";
+      fName.value = "";
+      fNote.value = "";
+      editingColor = COLORS[accounts.length % COLORS.length];
+      deleteBtn.style.display = "none";
+    }
+    renderSwatches();
+    overlay.classList.add("show");
+  }
+  function closeSheet(){ overlay.classList.remove("show"); }
+
+  document.getElementById("addBtn").addEventListener("click", function(){ openSheet(-1); });
+  document.getElementById("cancelBtn").addEventListener("click", closeSheet);
+  overlay.addEventListener("click", function(e){ if(e.target === overlay) closeSheet(); });
+
+  document.getElementById("saveBtn").addEventListener("click", function(){
+    var name = fName.value.trim();
+    if(!name){ toast("先给账号起个名字"); fName.focus(); return; }
+    var note = fNote.value.trim();
+    if(editingIndex >= 0){
+      accounts[editingIndex].name = name;
+      accounts[editingIndex].note = note;
+      accounts[editingIndex].color = editingColor;
+      toast("已保存");
+    }else{
+      accounts.push({name:name, color:editingColor, note:note, lastOpened:null});
+      toast("已添加「" + name + "」");
+    }
+    save();
+    closeSheet();
+    render();
+  });
+
+  deleteBtn.addEventListener("click", function(){
+    if(editingIndex < 0) return;
+    if(!deleteArmed){
+      deleteArmed = true;
+      deleteBtn.textContent = "确定删除「" + accounts[editingIndex].name + "」？再点一次";
+      deleteBtn.classList.add("confirm");
+      return;
+    }
+    var removed = accounts.splice(editingIndex, 1)[0];
+    save();
+    closeSheet();
+    render();
+    toast("已删除「" + removed.name + "」");
+  });
+
+  render();
+})();
+</script>
+</body>
+</html>
