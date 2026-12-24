@@ -5,6 +5,9 @@
 一个管理多个 Muse 账号的小工具。如果你有好几个 Muse 账号、每个号干不同的活，用它把账号列成清单，一键切换查看每个号的工作，不用在浏览器之间来回倒腾。
 
 分两个版本：**手机版**和**电脑版**，按你用的设备选一个就行。
+<img width="1280" height="786" alt="截图" src="https://github.com/user-attachments/assets/19993305-240d-47dd-994a-6c316a1da335" />
+https://github.com/user-attachments/assets/e810ace4-11f8-4d87-a3c5-6d1a451894d4
+
 
 ---
 
