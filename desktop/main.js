@@ -1,11 +1,16 @@
 const { app, BrowserWindow, WebContentsView, ipcMain, shell, session } = require('electron');
 const path = require('path');
 
-// 闲置休眠时长：非当前账号超过这个时间没被切到，就销毁它的页面释放内存；
-// 切回去时自动重新加载，登录状态在硬盘的 persist 分区里，不用重登。
-// 默认 10 分钟，用户可在侧栏下拉里改（5/10/30 分钟、1 小时、永不），
-// 选择由渲染进程存 localStorage 并通过 IPC 发来；0 = 永不休眠。
-let sleepAfterMs = Number(process.env.MUSE_MANAGER_SLEEP_MS) || 10 * 60 * 1000;
+// 闲置休眠：每个账号单独设置时长（5/10/30 分钟、1 小时、永不，默认 10 分钟），
+// 存在渲染进程的账号数据里，通过 IPC 发来；0 = 该账号永不休眠。
+// 非当前账号闲置超过自己的设定就销毁页面释放内存；切回去自动重新加载，
+// 登录状态在硬盘的 persist 分区里，不用重登。
+const DEFAULT_SLEEP_MINUTES = 10;
+const sleepMinutesById = new Map(); // accountId -> 分钟数（0=永不）
+function sleepMsFor(id){
+  const m = sleepMinutesById.has(id) ? sleepMinutesById.get(id) : DEFAULT_SLEEP_MINUTES;
+  return m * 60 * 1000;
+}
 
 let win;
 const views = new Map(); // accountId -> WebContentsView
@@ -95,11 +100,12 @@ function clearSleepTimer(id) {
   const t = sleepTimers.get(id);
   if (t) { clearTimeout(t); sleepTimers.delete(id); }
 }
-// 给非当前账号（重新）开始闲置计时；当前账号永不休眠；sleepAfterMs=0 表示永不休眠
+// 给非当前账号按它自己的设定（重新）开始闲置计时；当前账号永不休眠；设定 0=永不
 function scheduleSleep(id) {
   clearSleepTimer(id);
-  if (!sleepAfterMs || id === activeId || !views.has(id)) return;
-  sleepTimers.set(id, setTimeout(() => sleepView(id), sleepAfterMs));
+  const ms = sleepMsFor(id);
+  if (!ms || id === activeId || !views.has(id)) return;
+  sleepTimers.set(id, setTimeout(() => sleepView(id), ms));
 }
 function sleepView(id) {
   clearSleepTimer(id);
@@ -136,18 +142,19 @@ ipcMain.handle('switch', (_e, id) => {
   for (const otherId of views.keys()) scheduleSleep(otherId);
   layout();
 });
-// 侧栏「闲置休眠」设置：ms=0 永不休眠。改完立即对各账号重新计时；
+// 每账号休眠设置：minutes=0 该账号永不休眠。只重置该账号的计时，不影响其他账号；
 // 已休眠的保持休眠，直到用户点开。
-ipcMain.handle('set-sleep-ms', (_e, ms) => {
-  const v = Number(ms);
-  sleepAfterMs = Number.isFinite(v) && v >= 0 ? v : 10 * 60 * 1000;
-  for (const id of views.keys()) scheduleSleep(id);
-  return sleepAfterMs;
+ipcMain.handle('set-account-sleep', (_e, id, minutes) => {
+  const v = Number(minutes);
+  sleepMinutesById.set(id, Number.isFinite(v) && v >= 0 ? v : DEFAULT_SLEEP_MINUTES);
+  scheduleSleep(id);
+  return sleepMinutesById.get(id);
 });
 ipcMain.handle('reload', () => { const v = views.get(activeId); if (v) v.webContents.reload(); });
 ipcMain.handle('remove-view', async (_e, id) => {
   clearSleepTimer(id);
   sleeping.delete(id);
+  sleepMinutesById.delete(id);
   const v = views.get(id);
   if (v) { win.contentView.removeChildView(v); v.webContents.close(); views.delete(id); }
   if (activeId === id) activeId = null;
@@ -159,4 +166,4 @@ app.on('window-all-closed', () => app.quit());
 
 // 自检用导出（不影响正常运行）
 module.exports = { _test: { views, sleeping, sleepTimers, sleepView, scheduleSleep, wakeView,
-  getActiveId: () => activeId, getSleepAfterMs: () => sleepAfterMs } };
+  getActiveId: () => activeId, sleepMinutesById, sleepMsFor } };

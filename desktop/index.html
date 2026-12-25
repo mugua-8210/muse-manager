@@ -57,24 +57,31 @@
     <button id="del">删除</button>
   </div>
   <textarea id="note" placeholder="这个账号的备注：正在做什么、欠什么任务…（只存在本机）"></textarea>
-  <div class="sleep-row"><span>闲置休眠</span><select id="sleepSel">
-    <option value="300000">5 分钟</option>
-    <option value="600000">10 分钟</option>
-    <option value="1800000">30 分钟</option>
-    <option value="3600000">1 小时</option>
+  <div class="sleep-row"><span>当前账号闲置休眠</span><select id="sleepSel">
+    <option value="5">5 分钟</option>
+    <option value="10">10 分钟</option>
+    <option value="30">30 分钟</option>
+    <option value="60">1 小时</option>
     <option value="0">永不休眠</option>
   </select></div>
-  <div class="hint">每个账号是独立登录空间，第一次分别登录一次，之后同时保持登录、点名字一键切换。名字、颜色、备注只存在你电脑上。没在看的账号闲置超过设定时间会自动休眠省内存（名字后显示 💤），点开自动重连，不用重登。</div>
+  <div class="hint">每个账号是独立登录空间，第一次分别登录一次，之后同时保持登录、点名字一键切换。名字、颜色、备注只存在你电脑上。每个账号可单独设置闲置休眠时间（切到该账号后在上面下拉里改），没在看的账号闲置超过自己的设定会自动休眠省内存（名字后显示 💤），点开自动重连，不用重登。</div>
   <div class="credit">秦始皇制作</div>
 </div>
 <script>
 const COLORS = ['#7c6cff','#ff8a5c','#4cc38a','#4ca8ff','#ff5c8a','#ffc24c','#4cd6d6','#b8b8c8'];
 let accounts = JSON.parse(localStorage.getItem('accounts') || 'null')
-  || [{id:'a1',name:'主号',note:'',color:COLORS[0]},
-      {id:'a2',name:'二号',note:'',color:COLORS[1]},
-      {id:'a3',name:'三号',note:'',color:COLORS[2]}];
-// 旧版本数据没有 color 字段，补上
-accounts.forEach((a,i) => { if (!a.color) a.color = COLORS[i % COLORS.length]; if (a.note == null) a.note = ''; });
+  || [{id:'a1',name:'主号',note:'',color:COLORS[0],sleepMinutes:10},
+      {id:'a2',name:'二号',note:'',color:COLORS[1],sleepMinutes:10},
+      {id:'a3',name:'三号',note:'',color:COLORS[2],sleepMinutes:10}];
+// 旧版本数据补字段：color、note、sleepMinutes（无休眠设置时沿用旧全局设置，没有则默认 10 分钟）
+const SLEEP_OPTIONS = [5,10,30,60,0];
+const legacySleepMin = Number(localStorage.getItem('sleepMs')) / 60000;
+accounts.forEach((a,i) => {
+  if (!a.color) a.color = COLORS[i % COLORS.length];
+  if (a.note == null) a.note = '';
+  if (!SLEEP_OPTIONS.includes(a.sleepMinutes))
+    a.sleepMinutes = SLEEP_OPTIONS.includes(legacySleepMin) ? legacySleepMin : 10;
+});
 let active = localStorage.getItem('active') || accounts[0].id;
 if (!accounts.find(a => a.id === active)) active = accounts[0].id;
 const sleepingIds = new Set(); // 已休眠账号（主进程通知），点开后自动消失
@@ -92,15 +99,17 @@ function render(){
     if (a.id === active) d.style.borderColor = a.color;
     d.innerHTML = '<div class="name"><span class="dot"></span><span class="nm"></span>'
       + (isSleeping ? '<span class="sleep">💤 已休眠</span>' : '') + '</div>'
-      + (a.note ? '<div class="note"></div>' : '');
+      + '<div class="note">' + (a.sleepMinutes ? '闲置 ' + (a.sleepMinutes === 60 ? '1 小时' : a.sleepMinutes + ' 分钟') + '休眠' : '不休眠') + '</div>'
+      + (a.note ? '<div class="note nt"></div>' : '');
     d.querySelector('.dot').style.background = a.color;
     d.querySelector('.nm').textContent = a.name;
-    if (a.note) d.querySelector('.note').textContent = a.note;
+    if (a.note) d.querySelector('.nt').textContent = a.note;
     d.onclick = () => { active = a.id; save(); render(); window.mgr.switchTo(a.id); };
     $('list').appendChild(d);
   }
   const c = cur();
   $('note').value = c ? c.note : '';
+  if (c) $('sleepSel').value = String(c.sleepMinutes); // 下拉显示当前账号自己的设置
 }
 $('note').oninput = e => { const c = cur(); if (c){ c.note = e.target.value; save(); } };
 $('note').onblur = () => render();
@@ -143,7 +152,7 @@ $('psave').onclick = () => {
   const name = $('pname').value.trim();
   if (!name){ $('pname').focus(); return; }
   if (panelMode === 'add'){
-    const a = { id: 'a' + Date.now(), name, note: '', color: panelColor };
+    const a = { id: 'a' + Date.now(), name, note: '', color: panelColor, sleepMinutes: 10 };
     accounts.push(a); active = a.id; save(); render(); window.mgr.switchTo(a.id);
   } else if (panelMode === 'edit'){
     const c = cur(); if (c){ c.name = name; c.color = panelColor; }
@@ -171,7 +180,7 @@ $('del').onclick = () => {
   sleepingIds.delete(c.id);
   window.mgr.removeView(c.id);
   accounts = accounts.filter(a => a.id !== c.id);
-  if (!accounts.length) accounts = [{id:'a'+Date.now(),name:'主号',note:'',color:COLORS[0]}];
+  if (!accounts.length) accounts = [{id:'a'+Date.now(),name:'主号',note:'',color:COLORS[0],sleepMinutes:10}];
   active = accounts[0].id; save(); render(); window.mgr.switchTo(active);
 };
 function disarmDel(){
@@ -186,16 +195,13 @@ if (window.mgr.onSleepState) window.mgr.onSleepState(({id, sleeping}) => {
   if (sleeping) sleepingIds.add(id); else sleepingIds.delete(id);
   render();
 });
-/* ---- 闲置休眠设置：选择存 localStorage，改完立即生效 ---- */
-const SLEEP_OPTIONS = ['300000','600000','1800000','3600000','0'];
-let sleepMs = localStorage.getItem('sleepMs');
-if (!SLEEP_OPTIONS.includes(sleepMs)) sleepMs = '600000'; // 默认 10 分钟
-$('sleepSel').value = sleepMs;
-if (window.mgr.setSleepMs) window.mgr.setSleepMs(Number(sleepMs));
 $('sleepSel').onchange = e => {
-  sleepMs = e.target.value;
-  localStorage.setItem('sleepMs', sleepMs);
-  if (window.mgr.setSleepMs) window.mgr.setSleepMs(Number(sleepMs));
+  const c = cur(); if (!c) return;
+  c.sleepMinutes = Number(e.target.value);
+  save(); render();
+  if (window.mgr.setAccountSleep) window.mgr.setAccountSleep(c.id, c.sleepMinutes);
 };
+// 启动时把每个账号的休眠设置发给主进程
+if (window.mgr.setAccountSleep) accounts.forEach(a => window.mgr.setAccountSleep(a.id, a.sleepMinutes));
 save(); render(); window.mgr.switchTo(active);
 </script></body></html>
