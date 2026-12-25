@@ -1,8 +1,16 @@
 const { app, BrowserWindow, WebContentsView, ipcMain, shell, session } = require('electron');
 const path = require('path');
 
+// 闲置休眠时长：非当前账号超过这个时间没被切到，就销毁它的页面释放内存；
+// 切回去时自动重新加载，登录状态在硬盘的 persist 分区里，不用重登。
+// 默认 10 分钟，用户可在侧栏下拉里改（5/10/30 分钟、1 小时、永不），
+// 选择由渲染进程存 localStorage 并通过 IPC 发来；0 = 永不休眠。
+let sleepAfterMs = Number(process.env.MUSE_MANAGER_SLEEP_MS) || 10 * 60 * 1000;
+
 let win;
 const views = new Map(); // accountId -> WebContentsView
+const sleepTimers = new Map(); // accountId -> setTimeout 句柄
+const sleeping = new Set(); // 已休眠的 accountId（view 已销毁，登录还在）
 let activeId = null;
 const SIDEBAR = 260;
 const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
@@ -77,6 +85,40 @@ function ensureView(id) {
   return view;
 }
 
+/* ---- 闲置休眠 ---- */
+function notifySleepState(id) {
+  if (win && !win.isDestroyed()) {
+    win.webContents.send('sleep-state', { id, sleeping: sleeping.has(id) });
+  }
+}
+function clearSleepTimer(id) {
+  const t = sleepTimers.get(id);
+  if (t) { clearTimeout(t); sleepTimers.delete(id); }
+}
+// 给非当前账号（重新）开始闲置计时；当前账号永不休眠；sleepAfterMs=0 表示永不休眠
+function scheduleSleep(id) {
+  clearSleepTimer(id);
+  if (!sleepAfterMs || id === activeId || !views.has(id)) return;
+  sleepTimers.set(id, setTimeout(() => sleepView(id), sleepAfterMs));
+}
+function sleepView(id) {
+  clearSleepTimer(id);
+  if (id === activeId) return; // 正在看的账号永不休眠
+  const v = views.get(id);
+  if (!v) return;
+  win.contentView.removeChildView(v);
+  v.webContents.close(); // 销毁页面释放内存；persist 分区的登录状态在硬盘上，不受影响
+  views.delete(id);
+  sleeping.add(id);
+  notifySleepState(id);
+  layout();
+}
+// 切回账号时唤醒：清休眠标记，ensureView 会重新创建页面并加载 muse.ai（登录保持）
+function wakeView(id) {
+  clearSleepTimer(id);
+  if (sleeping.delete(id)) notifySleepState(id);
+}
+
 app.whenReady().then(() => {
   win = new BrowserWindow({
     width: 1280, height: 840, title: 'Muse 管理台',
@@ -86,9 +128,26 @@ app.whenReady().then(() => {
   win.on('resize', layout);
 });
 
-ipcMain.handle('switch', (_e, id) => { activeId = id; ensureView(id); layout(); });
+ipcMain.handle('switch', (_e, id) => {
+  activeId = id;
+  wakeView(id);
+  ensureView(id);
+  // 切换时重置各账号闲置计时：当前账号不计时，其余从现在重新算
+  for (const otherId of views.keys()) scheduleSleep(otherId);
+  layout();
+});
+// 侧栏「闲置休眠」设置：ms=0 永不休眠。改完立即对各账号重新计时；
+// 已休眠的保持休眠，直到用户点开。
+ipcMain.handle('set-sleep-ms', (_e, ms) => {
+  const v = Number(ms);
+  sleepAfterMs = Number.isFinite(v) && v >= 0 ? v : 10 * 60 * 1000;
+  for (const id of views.keys()) scheduleSleep(id);
+  return sleepAfterMs;
+});
 ipcMain.handle('reload', () => { const v = views.get(activeId); if (v) v.webContents.reload(); });
 ipcMain.handle('remove-view', async (_e, id) => {
+  clearSleepTimer(id);
+  sleeping.delete(id);
   const v = views.get(id);
   if (v) { win.contentView.removeChildView(v); v.webContents.close(); views.delete(id); }
   if (activeId === id) activeId = null;
@@ -97,3 +156,7 @@ ipcMain.handle('remove-view', async (_e, id) => {
   layout();
 });
 app.on('window-all-closed', () => app.quit());
+
+// 自检用导出（不影响正常运行）
+module.exports = { _test: { views, sleeping, sleepTimers, sleepView, scheduleSleep, wakeView,
+  getActiveId: () => activeId, getSleepAfterMs: () => sleepAfterMs } };

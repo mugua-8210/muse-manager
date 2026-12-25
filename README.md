@@ -33,7 +33,7 @@ https://github.com/user-attachments/assets/df3fa6ee-1888-4b0e-bcde-443f67f15fc6
 
 ## 电脑版（Windows）
 
-免安装，解压即用。到本仓库的 **Releases** 页面下载 `muse-manager-share-exe.zip`：
+免安装，解压即用。到本仓库的 **Releases** 页面下载最新版 `muse-manager-share-exe-v1.1.zip`（或更新版本）：
 
 1. 解压到任意文件夹；
 2. 进 `MuseManager` 文件夹，双击 `MuseManager.exe`；
@@ -46,7 +46,8 @@ https://github.com/user-attachments/assets/df3fa6ee-1888-4b0e-bcde-443f67f15fc6
 - 左侧是账号列表，右侧是该账号的 muse.ai 界面；
 - 每个账号有独立的登录空间，几个号同时登着、互不干扰，一键切换；
 - 可新增、改名、删除账号，给每个号设颜色标记和备注；
-- 登录弹窗会在程序内打开，不会跳到系统浏览器。
+- 登录弹窗会在程序内打开，不会跳到系统浏览器；
+- **闲置休眠（省内存）**：没在看的账号闲置超过设定时间会自动休眠、释放内存，名字后显示「💤 已休眠」；点开自动重新连上，登录还在，不用重登。账号挂得多也不卡。侧栏「闲置休眠」下拉可设置 5 分钟 / 10 分钟（默认）/ 30 分钟 / 1 小时 / 永不休眠，改完立即生效，选择会记住。
 
 源码在 `desktop/` 目录。想自己跑源码：装 Node.js 后在该目录执行 `npm install`，再 `npm start`。
 
